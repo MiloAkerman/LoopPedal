@@ -9,7 +9,7 @@ static TimerHandle buttonTimer;                          // NEW
 
 volatile bool flag_down = false;
 volatile bool flag_held = false;
-const uint32_t t_hold = 1000;
+const uint32_t t_hold = 2000;
 
 static bool heldReported = false;
 static uint32_t downStart = 0;

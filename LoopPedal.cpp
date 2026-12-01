@@ -6,7 +6,7 @@ using namespace daisy;
 DaisySeed hardware;
 
 constexpr size_t SAMPLE_RATE = 48000;
-constexpr size_t MAX_SAMPLES = SAMPLE_RATE * 1;
+constexpr size_t MAX_SAMPLES = SAMPLE_RATE * 30;
 
 enum class LoopState
 {
@@ -78,7 +78,7 @@ float ProcessSample(float input)
                 recordIndex++;// increment the record index
             }
             if(recordIndex >= MAX_SAMPLES){// wrap around if we reach the end of the buffer
-                looplength= recordIndex;// save the length of the loop
+                loopLength= recordIndex;// save the length of the loop
                 recordIndex = 0;
                 loop_state = LoopState::Playing; // transition to playing state
             }
@@ -104,7 +104,7 @@ float ProcessSample(float input)
                 return input;
             }
 
-            if(looplength > 0){// only play if we have a valid loop
+            if(loopLength > 0){// only play if we have a valid loop
                 float recordedSample = loopBuffer[playIndex];// get the sample from the loop buffer
                 float outputSample = recordedSample + input;// mix the recorded sample with the current input
                 playIndex++;// increment the play index
@@ -137,6 +137,7 @@ int main(void)
 {
     hardware.Configure();
     hardware.Init();
+    InitButtons();   
     hardware.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     hardware.StartAudio(AudioCallback);
 
