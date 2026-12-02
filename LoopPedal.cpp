@@ -37,8 +37,69 @@ enum class AudioEffect
     Delay,
     Vibrato
 };
-// button 2 initial state
-AudioEffect currentEffect = AudioEffect::None;
+// button 2 initial state. Written by the main loop, read by the audio callback.
+volatile AudioEffect currentEffect = AudioEffect::None;
+
+// ---- Shoegaze (button 2): warm distortion into a long hall reverb -----------
+// Written by the main loop, read by the audio callback.
+volatile bool shoegazeOn = false;
+
+// Warm distortion: gentle tanh soft clip.
+constexpr float SG_DRIVE    = 5.0f;  // how hard the input is pushed into the clip
+constexpr float SG_DIST_OUT = 0.6f;  // level of the distorted signal
+
+// Hall reverb, Freeverb-style: 8 parallel damped comb filters build the tail,
+// then 4 series all-pass filters smear it. Long delays + high feedback = hall.
+constexpr float SG_REVERB_WET = 0.65f; // dry/wet mix while on: 0 = all dry, 1 = all reverb
+constexpr float SG_FEEDBACK   = 0.95f; // decay length (~6.5 s); keep < 1
+constexpr float SG_DAMP       = 0.35f; // high-frequency damping in the tail; higher = darker
+constexpr float SG_IN_GAIN    = 0.015f;// input scaling into the comb bank
+
+// Freeverb tunings at 48 kHz, stretched 1.5x for a larger room
+constexpr size_t COMB_LENGTHS[8]    = {1823, 1939, 2085, 2214, 2322, 2435, 2543, 2640};
+constexpr size_t ALLPASS_LENGTHS[4] = {908, 720, 557, 368};
+constexpr size_t COMB_MAX    = 2640;
+constexpr size_t ALLPASS_MAX = 908;
+
+float combBuf[8][COMB_MAX] = {};
+size_t combIdx[8] = {};
+float combStore[8] = {};
+float allpassBuf[4][ALLPASS_MAX] = {};
+size_t allpassIdx[4] = {};
+
+static float Shoegaze(float in)
+{
+    const bool on = shoegazeOn;
+
+    // Warm distortion (only fed while the effect is on)
+    float dist = on ? std::tanh(in * SG_DRIVE) * SG_DIST_OUT : 0.0f;
+
+    // The reverb always runs, so the tail rings out after switching off
+    float x = dist * SG_IN_GAIN;
+    float wet = 0.0f;
+
+    for(int c = 0; c < 8; c++)
+    {
+        float out = combBuf[c][combIdx[c]];
+        combStore[c] = out * (1.0f - SG_DAMP) + combStore[c] * SG_DAMP;
+        combBuf[c][combIdx[c]] = x + combStore[c] * SG_FEEDBACK;
+        if(++combIdx[c] >= COMB_LENGTHS[c]) combIdx[c] = 0;
+        wet += out;
+    }
+
+    for(int a = 0; a < 4; a++)
+    {
+        float buffered = allpassBuf[a][allpassIdx[a]];
+        allpassBuf[a][allpassIdx[a]] = wet + buffered * 0.5f;
+        wet = buffered - wet;
+        if(++allpassIdx[a] >= ALLPASS_LENGTHS[a]) allpassIdx[a] = 0;
+    }
+    wet *= 3.0f * SG_REVERB_WET; // 3.0 = Freeverb's wet scale
+
+    // Off: clean dry signal plus whatever tail is still decaying
+    if(!on) return in + wet;
+    return (1.0f - SG_REVERB_WET) * dist + wet;
+}
 
 // volume levels for button 2: 0 = 33%, 1 = 66%, 2 = 100%
 int volumeIndex = 2;
@@ -88,7 +149,7 @@ static void PopLayer()
         //if there are no layers, reset length and playhead and move to idle state
     }
 }
-float ApplyEffect(float input){//kelvin: mostlyy chat 'cause i dont know the technicalities of overdrivce
+float ApplyEffect(float input){
     switch(currentEffect){
         case AudioEffect::None:
             return input;
@@ -158,6 +219,9 @@ float ApplyEffect(float input){//kelvin: mostlyy chat 'cause i dont know the tec
 
 float ProcessSample(float input)
 {
+    // Effect goes on the live input, so overdubs record what you hear
+    input = Shoegaze(ApplyEffect(input));
+
     bool held = flag_held;
     bool pressed = flag_down;
 
@@ -276,26 +340,11 @@ void HandleButton2(){
     flag_button2_down = false;
     flag_button2_held = false;
 
-    if(held){// if the button is held, cycle through the effects
-        // cycle through effects
-        switch(currentEffect){
-            case AudioEffect::None:
-                currentEffect = AudioEffect::Overdrive;
-                break;
-            case AudioEffect::Overdrive:
-                currentEffect = AudioEffect::Delay;
-                break;
-            case AudioEffect::Delay:
-                currentEffect = AudioEffect::Vibrato;
-                break;
-            case AudioEffect::Vibrato:
-                currentEffect = AudioEffect::None;
-                break;
-        }
-    }
-    else if(pressed){// if the button is pressed, cycle through the volume levels
-        // cycle through volume levels
-        volumeIndex = (volumeIndex + 1) % 3;
+    (void)held; // hold is unused for now
+
+    // Each press toggles the shoegaze effect on/off; off is dry
+    if(pressed){
+        shoegazeOn = !shoegazeOn;
     }
 }
 
@@ -306,6 +355,9 @@ int main(void)
     InitButtons();   
     hardware.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     memset(layers, 0, sizeof(layers));
+    // SDRAM isn't zeroed on boot; clear effect buffers so they don't play garbage
+    memset(delayBuffer, 0, sizeof(delayBuffer));
+    memset(vibratoBuffer, 0, sizeof(vibratoBuffer));
     hardware.StartAudio(AudioCallback);
 
     for(;;)
@@ -318,7 +370,7 @@ int main(void)
                 memset(layers[l], 0, sizeof(layers[l]));
 
         }
-        // TODO: Poll/debounce buttons and publish events to the audio callback.
+        HandleButton2();
         System::Delay(1);
     }
 }
