@@ -87,6 +87,7 @@ static void PopLayer()
         loop_state = LoopState::Idle;
         //if there are no layers, reset length and playhead and move to idle state
     }
+}
 float ApplyEffect(float input){//kelvin: mostlyy chat 'cause i dont know the technicalities of overdrivce
     switch(currentEffect){
         case AudioEffect::None:
