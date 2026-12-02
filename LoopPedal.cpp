@@ -7,7 +7,7 @@ using namespace daisy;
 DaisySeed hardware;
 
 constexpr size_t SAMPLE_RATE = 48000;
-constexpr size_t MAX_SAMPLES = SAMPLE_RATE * 1;
+constexpr size_t MAX_SAMPLES = SAMPLE_RATE * 30;
 
 // delay buffer: 0.25 seconds at 48 kHz
 constexpr size_t DELAY_SAMPLES = 12000;
@@ -180,7 +180,7 @@ float ProcessSample(float input)
                 recordIndex++;// increment the record index
             }
             if(recordIndex >= MAX_SAMPLES){// wrap around if we reach the end of the buffer
-                looplength= recordIndex;// save the length of the loop
+                loopLength= recordIndex;// save the length of the loop
                 recordIndex = 0;
                 loop_state = LoopState::Playing; // transition to playing state
             }
@@ -206,23 +206,12 @@ float ProcessSample(float input)
                 return input;
             }
 
-            if(loopLength > 0)
-            {
-                float recordedSample = loopBuffer[playIndex];
-
-                // apply volume to the recorded loop
-                recordedSample *= volumeLevels[volumeIndex];
-
-                // apply the selected effect
-                recordedSample = ApplyEffect(recordedSample);
-
-                // mix with live audio
-                float output = input + recordedSample;
-
-                playIndex++;
-
-                if(playIndex >= loopLength)
-                {
+            if(loopLength > 0){// only play if we have a valid loop
+                float recordedSample = loopBuffer[playIndex];// get the sample from the loop buffer
+                float outputSample = recordedSample + input;// mix the recorded sample with the current input
+                playIndex++;// increment the play index
+                
+                if(playIndex >= loopLength){// wrap around if we reach the end of the loop
                     playIndex = 0;
                 }
 
@@ -288,6 +277,7 @@ int main(void)
 {
     hardware.Configure();
     hardware.Init();
+    InitButtons();   
     hardware.SetAudioSampleRate(SaiHandle::Config::SampleRate::SAI_48KHZ);
     hardware.StartAudio(AudioCallback);
 

@@ -6,7 +6,7 @@ $(error TARGET must be LoopPedal or AudioTest)
 endif
 
 # Sources
-CPP_SOURCES = $(TARGET).cpp
+CPP_SOURCES = $(TARGET).cpp button_input.cpp
 
 # Library Locations
 LIBDAISY_DIR = ../../libDaisy

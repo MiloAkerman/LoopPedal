@@ -9,7 +9,7 @@ static TimerHandle buttonTimer;                          // NEW
 
 volatile bool flag_down = false;
 volatile bool flag_held = false;
-const uint32_t t_hold = 1000;
+const uint32_t t_hold = 2000;
 
 
 //pressin button 2 cycles between 3 volume levels: 33%, 66%, 100%
